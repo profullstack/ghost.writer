@@ -1,6 +1,6 @@
 {
   "name": "ghost.writer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "An AI ghostwriter for SEO articles: live search research, outlines, long-form drafts, SEO scoring, brand voice, internal links, and one-click publishing to WordPress, Ghost or a webhook. Pay as you go in words. Runs on c0mpute.",
   "type": "module",
