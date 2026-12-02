@@ -309,9 +309,12 @@ async function runArticle(id) {
     if (takeaways) parts.push(`## Key takeaways\n\n${takeaways}`);
     outline.sections.forEach((sec, i) => parts.push(`## ${sec.heading}\n\n${bodies[i]}`));
     if (faq) parts.push(`## Frequently asked questions\n\n${faq}`);
-    if (s.sources && research?.pages?.length) {
-      const cited = research.pages.filter((p) => parts.join('\n').includes(p.url));
-      const list = (cited.length ? cited : research.pages.slice(0, 3)).map((p) => `- [${p.title.replace(/[[\]]/g, '')}](${p.url})`);
+    if (s.sources && (research?.pages?.length || research?.results?.length)) {
+      // Pages actually read first, then search results; cited ones win, else the top three.
+      const pool_ = [...(research.pages || []), ...(research.results || []).filter((r) => !(research.pages || []).some((p) => p.url === r.url))];
+      const text = parts.join('\n');
+      const cited = pool_.filter((p) => text.includes(p.url));
+      const list = (cited.length ? cited : pool_.slice(0, 3)).slice(0, 8).map((p) => `- [${String(p.title || p.url).replace(/[[\]]/g, '')}](${p.url})`);
       parts.push(`## Sources\n\n${list.join('\n')}`);
     }
     const markdown = parts.filter(Boolean).join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';

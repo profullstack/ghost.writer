@@ -12,7 +12,8 @@ import { createAiProviders } from '@profullstack/ai-providers';
 const build = () => createAiProviders({
   env: {
     ...process.env,
-    C0MPUTE_MODELS: process.env.C0MPUTE_MODELS || 'qwen3:4b-instruct-2507-q4_K_M,qwen3:4b,huihui_ai/qwen3.5-abliterated:4b',
+    // What Infernet's GPU workers actually serve (2026-12-02: the 9B answers in ~30 s; the 4B names got no bids).
+    C0MPUTE_MODELS: process.env.C0MPUTE_MODELS || 'eriktonon/qwen3.8-uncensored:9b,qwen3:4b,qwen2.5:7b',
     C0MPUTE_TIMEOUT_MS: process.env.C0MPUTE_TIMEOUT_MS || '150000',
   },
 });

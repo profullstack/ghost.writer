@@ -7,6 +7,9 @@
  */
 import pg from 'pg';
 
+// Word balances are bigint; they stay far below 2^53, so return them as numbers, not strings.
+pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
+
 const url = process.env.DATABASE_URL || 'postgres://ghost@127.0.0.1:5432/ghost';
 export const pool = new pg.Pool({ connectionString: url, max: Number(process.env.PG_POOL || 8), idleTimeoutMillis: 30_000 });
 pool.on('error', (e) => console.error('pg pool error:', e.message));
