@@ -238,7 +238,7 @@ ${r.median_words ? `<p class="mute">Median length of the pages read: ${fmt(r.med
     pane.innerHTML = `<div class="card">${integrations.length ? `<form id="pf" class="form">
 <label>Send to<select name="integration_id">${integrations.map((i) => `<option value="${i.id}">${esc(i.name)} (${i.kind})</option>`).join('')}</select></label>
 <label>As<select name="status"><option value="draft">Draft (review it there)</option><option value="publish">Published</option></select></label>
-<p class="wide"><button class="btn primary">Publish</button></p></form>` : '<p>No publishing targets yet. <a href="#publish">Connect WordPress, Ghost or a webhook</a>.</p>'}
+<p class="wide"><button class="btn primary">Publish</button></p></form>` : '<p>No publishing targets yet. <a href="#publish">Connect bl0ggers, WordPress, Ghost, DEV, Hashnode, Micro.blog or a webhook</a>.</p>'}
 <h3>History</h3>${publications.length ? `<ul>${publications.map((p) => `<li>${esc(p.integration || 'removed')} · ${esc(p.status)} · ${ago(p.at)} ${p.remote_url ? `<a href="${esc(p.remote_url)}" target="_blank" rel="noopener">open</a>` : ''} ${p.error ? `<span class="bad">${esc(p.error)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="mute">Not published yet.</p>'}
 <p><a class="btn" href="/api/v1/articles/${id}/export?format=md">Download .md</a> <a class="btn" href="/api/v1/articles/${id}/export?format=html">Download .html</a> <button class="btn" id="del">Delete article</button></p></div>`;
     const f = $('#pf');
@@ -386,18 +386,34 @@ async function brandView(id) {
 /* --------------------------------------------------------------- publish -- */
 async function publishView() {
   const { integrations } = await api('/integrations');
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('connected')) toast(qs.get('connected'));
+  if (qs.get('publish_error')) toast(qs.get('publish_error'), true);
+  if (qs.get('connected') || qs.get('publish_error')) history.replaceState(null, '', '/app#publish');
   view.innerHTML = `<h1>Publishing</h1>
 <div class="card">${integrations.length ? `<ul>${integrations.map((i) => `<li><b>${esc(i.name)}</b> <span class="mute">${esc(i.kind)} · ${esc(i.target)}</span> <button class="btn small" data-del="${i.id}">Remove</button></li>`).join('')}</ul>` : '<p class="mute">No publishing targets yet.</p>'}</div>
+<div class="card"><h3>bl0ggers</h3><p>Sign in at bl0ggers.com and pick a publication. No key to paste; publishing the same article again updates the same post.</p>
+<p><a class="btn primary" href="/integrations/bl0ggers/start">Connect bl0ggers</a> <a class="small" href="https://bl0ggers.com" target="_blank" rel="noopener">No blog yet? Start one free</a></p></div>
 <div class="grid3">
+<form class="card form" data-kind="devto"><h3 class="wide">DEV (dev.to)</h3><label class="wide">API key<input name="api_key" required></label>
+<p class="wide small mute">dev.to → Settings → Extensions → DEV Community API Keys.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
+<form class="card form" data-kind="hashnode"><h3 class="wide">Hashnode</h3><label class="wide">Blog<input name="site" placeholder="blog.example.com or you.hashnode.dev" required></label>
+<label class="wide">Personal access token<input name="token" required></label>
+<p class="wide small mute">hashnode.com → Settings → Developer.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
+<form class="card form" data-kind="micropub"><h3 class="wide">Micro.blog / Micropub</h3><label class="wide">Micropub endpoint<input name="url" value="https://micro.blog/micropub" required></label>
+<label class="wide">App token<input name="token" required></label>
+<p class="wide small mute">Micro.blog → Account → App tokens. Works with any IndieWeb site's Micropub endpoint.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
 <form class="card form" data-kind="wordpress"><h3 class="wide">WordPress</h3><label class="wide">Site<input name="site" placeholder="https://blog.example.com" required></label>
 <label class="wide">Username<input name="username" required></label><label class="wide">Application password<input name="app_password" required placeholder="xxxx xxxx xxxx xxxx"></label>
 <p class="wide small mute">WordPress: Users → Profile → Application Passwords.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
 <form class="card form" data-kind="ghost"><h3 class="wide">Ghost</h3><label class="wide">Site<input name="site" placeholder="https://example.ghost.io" required></label>
 <label class="wide">Admin API key<input name="admin_key" required placeholder="id:secret"></label>
 <p class="wide small mute">Ghost: Settings → Integrations → Add custom integration.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
-<form class="card form" data-kind="webhook"><h3 class="wide">Webhook</h3><label class="wide">URL<input name="url" placeholder="https://hooks.example.com/articles" required></label>
+<form class="card form" data-kind="webhook"><h3 class="wide">Webhook</h3>
+<label class="wide">For<select name="preset"><option value="custom">Custom (any URL)</option><option value="zapier">Zapier (Catch Hook)</option><option value="make">Make (Custom webhook)</option><option value="n8n">n8n (Webhook node)</option><option value="pipedream">Pipedream (HTTP trigger)</option></select></label>
+<label class="wide">URL<input name="url" placeholder="https://hooks.example.com/articles" required></label>
 <label class="wide">Name<input name="name" placeholder="My CMS"></label>
-<p class="wide small mute">Signed JSON POST; see <a href="/docs#webhooks">docs</a>.</p><p class="wide"><button class="btn primary">Add</button></p></form></div>`;
+<p class="wide small mute">Signed JSON POST with the title, Markdown and HTML; route it from Zapier, Make, n8n or Pipedream to Medium, Blogger, Notion, Webflow and the rest. See <a href="/docs#webhooks">docs</a>.</p><p class="wide"><button class="btn primary">Add</button></p></form></div>`;
   view.onclick = async (e) => {
     const del = e.target.dataset?.del;
     if (!del) return;

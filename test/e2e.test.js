@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 const skip = !process.env.DATABASE_URL;
 process.env.SECRETS_KEY = 'e2e';
@@ -166,6 +166,72 @@ test('the whole flow', { skip }, async () => {
   const [, t, v1] = /t=(\d+),v1=([0-9a-f]+)/.exec(sent.headers['x-ghostwriter-signature']);
   assert.equal(v1, createHmac('sha256', integ.json.signing_secret).update(`${t}.${sent.body}`).digest('hex'));
   assert.equal(JSON.parse(sent.body).slug, art.slug);
+
+  // webhook presets check the host
+  const zap = await call('POST', '/api/v1/integrations', { key, body: { kind: 'webhook', preset: 'zapier', url: hookUrl } });
+  assert.equal(zap.status, 400, zap.text);
+  assert.ok((await call('GET', '/api/v1/integrations/providers')).json.providers.some((p) => p.kind === 'bl0ggers' && p.auth === 'oauth'));
+  assert.equal((await call('POST', '/api/v1/integrations', { key, body: { kind: 'bl0ggers' } })).status, 400);
+
+  // bl0ggers: OAuth (register, authorize, code + PKCE, refresh) then MCP create_post
+  const blg = await import('../src/bl0ggers.js');
+  const seen = [];
+  let tokenN = 0;
+  blg.setFetch(async (url, init) => {
+    const u = new URL(url);
+    seen.push({ path: u.pathname, body: init.body, auth: init.headers.authorization });
+    const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+    if (u.pathname === '/api/oauth/register') return json({ client_id: 'blg_client_test', redirect_uris: JSON.parse(init.body).redirect_uris }, 201);
+    if (u.pathname === '/api/oauth/token') {
+      tokenN += 1;
+      const refresh = new URLSearchParams(init.body).get('grant_type') === 'refresh_token';
+      return json({ access_token: `blgoat_${tokenN}`, refresh_token: `blgort_${tokenN}`, expires_in: refresh ? 3600 : 0, token_type: 'Bearer', scope: 'mcp' });
+    }
+    if (u.pathname === '/api/mcp') {
+      const m = JSON.parse(init.body);
+      const data = m.params.name === 'get_publication'
+        ? { title: 'Espresso Notes', slug: 'espresso', url: 'https://espresso.bl0ggers.com' }
+        : { id: 'p1', url: 'https://espresso.bl0ggers.com/descale' };
+      return json({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: '{}' }], structuredContent: { data }, isError: false } });
+    }
+    return json({ error: 'not_found' }, 404);
+  });
+  const raw = (path, cookie) => app.request(path, { headers: { authorization: `Bearer ${key}`, ...(cookie ? { cookie } : {}) } });
+  const start = await raw('/integrations/bl0ggers/start');
+  assert.equal(start.status, 302);
+  const az = new URL(start.headers.get('location'));
+  assert.equal(az.origin + az.pathname, 'https://bl0ggers.com/oauth/authorize');
+  assert.equal(az.searchParams.get('client_id'), 'blg_client_test');
+  assert.equal(az.searchParams.get('code_challenge_method'), 'S256');
+  const state = az.searchParams.get('state');
+  const stateCookie = /gw_blg=([^;]+)/.exec(start.headers.get('set-cookie'))[1];
+  assert.equal(stateCookie, state);
+  // a callback without this browser's state cookie is refused
+  const forged = await raw(`/integrations/bl0ggers/callback?code=c1&state=${state}`);
+  assert.ok(forged.headers.get('location').includes('publish_error'));
+  // the forged try did not burn the pending row: the real browser still finishes
+  const cb = await raw(`/integrations/bl0ggers/callback?code=c1&state=${state}&iss=${encodeURIComponent('https://bl0ggers.com')}`, `gw_blg=${state}`);
+  assert.equal(cb.status, 302);
+  assert.ok(cb.headers.get('location').includes('connected='), cb.headers.get('location'));
+  const ex = new URLSearchParams(seen.find((s) => s.path === '/api/oauth/token').body);
+  assert.equal(ex.get('grant_type'), 'authorization_code');
+  assert.equal(ex.get('redirect_uri'), az.searchParams.get('redirect_uri'));
+  assert.equal(createHash('sha256').update(ex.get('code_verifier')).digest('base64url'), az.searchParams.get('code_challenge'));
+  const list = (await call('GET', '/api/v1/integrations', { key })).json.integrations;
+  const bi = list.find((i) => i.kind === 'bl0ggers');
+  assert.equal(bi.name, 'bl0ggers: Espresso Notes');
+  assert.equal(bi.target, 'https://espresso.bl0ggers.com');
+  // the first token expired at once: publishing refreshes, then posts with the new token
+  const bp = await call('POST', `/api/v1/articles/${id}/publish`, { key, body: { integration_id: bi.id, status: 'draft' } });
+  assert.equal(bp.status, 200, bp.text);
+  assert.equal(bp.json.remote_url, 'https://espresso.bl0ggers.com/descale');
+  assert.equal(new URLSearchParams(seen.filter((s) => s.path === '/api/oauth/token').at(-1).body).get('grant_type'), 'refresh_token');
+  const post = seen.filter((s) => s.path === '/api/mcp').at(-1);
+  assert.equal(post.auth, 'Bearer blgoat_2');
+  const args = JSON.parse(post.body).params.arguments;
+  assert.equal(args.external_id, `ghostwriter:${id}`);
+  assert.equal(args.status, 'draft');
+  assert.ok(args.markdown.length > 100);
 
   // rewrite job
   const rw = await call('POST', '/api/v1/rewrite', { key, body: { text: 'This passage is far too long and wordy for anyone.', instruction: 'shorter' } });

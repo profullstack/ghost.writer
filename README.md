@@ -2,7 +2,7 @@
 
 An AI ghostwriter for SEO articles, at **https://ghost.writer.pit.world** (Moshpit name `ghost.writer`).
 
-Give it a keyword. It reads what ranks for it today, plans a better article, writes it section by section in a brand's voice with cited sources, key takeaways, FAQ and internal links, scores the on-page SEO, and publishes to WordPress, Ghost or a webhook. Pay as you go in words (CoinPay); no subscription.
+Give it a keyword. It reads what ranks for it today, plans a better article, writes it section by section in a brand's voice with cited sources, key takeaways, FAQ and internal links, scores the on-page SEO, and publishes to bl0ggers, WordPress, Ghost, DEV, Hashnode, Micro.blog/Micropub or a webhook. Pay as you go in words (CoinPay); no subscription.
 
 ## Features
 
@@ -12,7 +12,7 @@ Give it a keyword. It reads what ranks for it today, plans a better article, wri
 - **Editor**: Markdown editor, AI rewrite of a selection, deterministic SEO score (15+ checks), research view.
 - **Ideas**: long-tail keyword ideas with intent and type for a topic or a site.
 - **Chat**: writing assistant with optional live search.
-- **Publishing**: WordPress (application password), Ghost (Admin API key, HS256 JWT), signed webhooks, Markdown / HTML export. Credentials encrypted at rest (AES-256-GCM).
+- **Publishing**: bl0ggers (OAuth 2.1: dynamic client registration, PKCE S256, rotating refresh tokens; posts via its MCP `create_post` with `external_id` so re-publishing updates), DEV (API key), Hashnode (PAT, GraphQL), Micropub / Micro.blog (app token), WordPress (application password), Ghost (Admin API key, HS256 JWT), signed webhooks (presets for Zapier, Make, n8n, Pipedream), Markdown / HTML export. Credentials encrypted at rest (AES-256-GCM).
 - **Billing**: one balance in words. Jobs reserve, then settle to the words actually written; failures refund everything. Ledger with unique (reason, ref) so retries and duplicate webhooks never double count. Free trial words, CoinPay checkout packs, signed webhook + return-page settlement.
 - **Surfaces**: web app (PWA), REST API `/api/v1`, MCP `/mcp` (18 tools), CLI + terminal UI `ghostwriter` (installed from `/install.sh`), `llms.txt`.
 - **Sign-in**: anonymous trial key in the browser, Sign in with CoinPay (OAuth 2.1 + PKCE, bound by `sub`), device login for the CLI.

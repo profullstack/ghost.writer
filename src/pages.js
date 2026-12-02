@@ -72,13 +72,13 @@ function packCards() {
 
 export async function homePage({ signedIn }) {
   const title = 'ghost.writer: AI SEO article writer that researches before it writes';
-  const desc = 'Write long-form SEO articles from a keyword: live research of what ranks today, outlines, section-by-section drafts, FAQ, sources, internal links and an SEO score. Publish to WordPress or Ghost. Pay per word, no subscription.';
+  const desc = 'Write long-form SEO articles from a keyword: live research of what ranks today, outlines, section-by-section drafts, FAQ, sources, internal links and an SEO score. Publish to bl0ggers, WordPress, Ghost, DEV, Hashnode, Micro.blog or a webhook. Pay per word, no subscription.';
   return `${head(title, desc, { canonical: '' })}<body>${nav()}
 <main>
 <section class="hero">
   <p class="eyebrow">AI ghostwriter for SEO</p>
   <h1>Articles that rank,<br>written by a ghost.</h1>
-  <p class="lede">Give it a keyword. ghost.writer reads what ranks for it right now, plans a better article, writes it section by section in your brand's voice, links your own pages, and scores it before you publish to WordPress or Ghost.</p>
+  <p class="lede">Give it a keyword. ghost.writer reads what ranks for it right now, plans a better article, writes it section by section in your brand's voice, links your own pages, and scores it before you publish to bl0ggers, WordPress, Ghost, DEV, Hashnode or Micro.blog.</p>
   <form class="quick" action="/app" method="get">
     <input name="keyword" placeholder="best standing desk for a small office" aria-label="Keyword" required>
     <button class="btn primary">Write it</button>
@@ -90,7 +90,7 @@ export async function homePage({ signedIn }) {
   <div><span>1</span><h3>Research</h3><p>Live search results for your keyword, the headings and length of the pages that rank, the terms they all cover, and the questions people ask.</p></div>
   <div><span>2</span><h3>Outline</h3><p>A title, meta description and section plan built to beat those pages, for the article type you pick: guide, listicle, how-to, comparison, review, roundup, explainer, local.</p></div>
   <div><span>3</span><h3>Write</h3><p>Each section written on its own with the facts it needs, cited as links, in your tone, point of view and language. Key takeaways, FAQ and sources included.</p></div>
-  <div><span>4</span><h3>Score and publish</h3><p>An on-page SEO score with what to fix, an editor with AI rewrite, then one click to WordPress, Ghost, a webhook, Markdown or HTML.</p></div>
+  <div><span>4</span><h3>Score and publish</h3><p>An on-page SEO score with what to fix, an editor with AI rewrite, then one click to bl0ggers, WordPress, Ghost, DEV, Hashnode, Micro.blog, a webhook (Zapier, Make, n8n, Pipedream), Markdown or HTML.</p></div>
 </section>
 
 <section class="features">
@@ -119,7 +119,7 @@ export async function homePage({ signedIn }) {
   <details><summary>Is the writing original?</summary><p>Yes. Every article is written fresh for your keyword and settings. Competitor pages are read for structure and facts, never copied, and facts that come from them are cited.</p></details>
   <details><summary>Which AI writes the articles?</summary><p>Open models served by the c0mpute peer network first. If c0mpute cannot answer in time, a hosted model is used as a fallback so your article still gets written.</p></details>
   <details><summary>Can it write in other languages?</summary><p>Yes: set the language on each article (Spanish, German, French, Portuguese, Japanese and more).</p></details>
-  <details><summary>How do I publish?</summary><p>Connect WordPress with an application password, Ghost with an Admin API key, or any system with a signed webhook. Or export Markdown and HTML.</p></details>
+  <details><summary>How do I publish?</summary><p>Sign in to bl0ggers with OAuth (no key to paste). Connect WordPress with an application password, Ghost with an Admin API key, DEV and Hashnode with an API token, Micro.blog or any Micropub site with an app token, or anything else (Zapier, Make, n8n, Pipedream, your own CMS) with a signed webhook. Or export Markdown and HTML.</p></details>
   <details><summary>Do I need an account?</summary><p>No: the free words come with a private key stored in your browser. Sign in with CoinPay to use the same account on other devices and the CLI.</p></details>
 </section>
 </main>
@@ -178,7 +178,7 @@ ${ex(`curl -s -X POST ${SITE}api/v1/articles \\
 <tr><td><code>POST /api/v1/seo-score</code></td><td>score any Markdown (free, no key needed)</td></tr>
 <tr><td><code>POST /api/v1/ideas</code> · <code>/rewrite</code></td><td>jobs: poll <code>GET /api/v1/jobs/:id</code></td></tr>
 <tr><td><code>/api/v1/brands</code> · <code>POST /brands/import</code></td><td>brand profiles; import drafts one from a URL (job)</td></tr>
-<tr><td><code>/api/v1/integrations</code></td><td>WordPress <code>{kind,site,username,app_password}</code>, Ghost <code>{kind,site,admin_key}</code>, webhook <code>{kind,url}</code></td></tr>
+<tr><td><code>/api/v1/integrations</code></td><td>WordPress <code>{kind,site,username,app_password}</code>, Ghost <code>{kind,site,admin_key}</code>, DEV <code>{kind,api_key}</code>, Hashnode <code>{kind,site,token}</code>, Micropub <code>{kind,url,token}</code>, webhook <code>{kind,url,preset?}</code> (preset: custom, zapier, make, n8n, pipedream). bl0ggers signs in with OAuth at <code>/integrations/bl0ggers/start</code>. <code>GET /api/v1/integrations/providers</code> lists them all.</td></tr>
 <tr><td><code>/api/v1/chats</code> · <code>POST /chats/:id/messages</code></td><td><code>{"content":"…","research":true}</code> (job)</td></tr>
 <tr><td><code>POST /api/v1/topup</code></td><td><code>{"pack":"${PACKS.map((p) => p.id).join('|')}"}</code> → CoinPay checkout URL</td></tr>
 </tbody></table>
@@ -214,7 +214,7 @@ export async function appPage({ oauth, topups }) {
 export function llmsTxt() {
   return `# ghost.writer
 
-> An AI ghostwriter for SEO articles. Give it a keyword: it researches what ranks today (live search, competitor headings, shared terms, questions), outlines, writes section by section in a brand's voice with cited sources, FAQ, key takeaways and internal links, scores on-page SEO, and publishes to WordPress, Ghost or a webhook. Pay as you go in words via CoinPay. Runs on c0mpute.
+> An AI ghostwriter for SEO articles. Give it a keyword: it researches what ranks today (live search, competitor headings, shared terms, questions), outlines, writes section by section in a brand's voice with cited sources, FAQ, key takeaways and internal links, scores on-page SEO, and publishes to bl0ggers (OAuth), WordPress, Ghost, DEV, Hashnode, Micropub or a webhook. Pay as you go in words via CoinPay. Runs on c0mpute.
 
 - Site: ${SITE}
 - Docs (API, MCP, CLI): ${SITE}docs

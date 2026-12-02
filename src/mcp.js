@@ -93,7 +93,7 @@ export function buildMcpServer(account) {
   reg('update_brand', 'Edit a brand.', {
     id: z.string(), name: z.string().optional(), url: z.string().optional(), about: z.string().optional(), audience: z.string().optional(), voice: z.string().optional(), offers: z.string().optional(), mention: z.enum(['none', 'light', 'heavy']).optional(),
   }, ({ id, ...p }) => B.updateBrand(account, id, p));
-  reg('list_integrations', 'Your publishing targets (WordPress, Ghost, webhooks).', {}, () => P.listIntegrations(account));
+  reg('list_integrations', 'Your publishing targets (bl0ggers, WordPress, Ghost, DEV, Hashnode, Micropub, webhooks). bl0ggers is connected by signing in on the Publishing page of the web app.', {}, () => P.listIntegrations(account));
   reg('publish_article', 'Send a finished article to a publishing target as a draft (default) or published.', { id: z.string(), integration_id: z.string(), status: z.enum(['draft', 'publish']).optional() }, ({ id, ...o }) => P.publishArticle(account, id, o));
   return server;
 }
