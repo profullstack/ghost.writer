@@ -1,0 +1,10 @@
+{
+  "name": "@profullstack/ghostwriter",
+  "version": "0.1.0",
+  "description": "ghost.writer from the terminal: write SEO articles, check their progress, export and publish them. Zero dependencies; a terminal UI when run with no arguments.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "ghostwriter": "bin/ghostwriter.js" },
+  "engines": { "node": ">=20" },
+  "homepage": "https://ghost.writer.pit.world/docs#cli"
+}
