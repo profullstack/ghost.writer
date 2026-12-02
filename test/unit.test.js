@@ -6,7 +6,13 @@ process.env.SECRETS_KEY = 'test-secret';
 const { scoreArticle, readingEase } = await import('../src/seo.js');
 const { sharedTerms, questions } = await import('../src/research.js');
 const { parseJson, stripThink, pool } = await import('../src/ai.js');
-const { normalizeOutline, cleanSection, readSettings, estimate } = await import('../src/writer.js');
+const { normalizeOutline, cleanSection, readSettings, estimate, hasPhrase, keywordTitle } = await import('../src/writer.js');
+
+test('title keyword guard', () => {
+  assert.equal(hasPhrase('How to Descal an Espresso Machine', 'how to descale an espresso machine'), false);
+  assert.equal(hasPhrase('How to Descale an Espresso Machine: Guide', 'how to descale an espresso machine'), true);
+  assert.equal(keywordTitle('how to descale an espresso machine', 'How to Descal an Espresso Machine: Step-by-Step Guide'), 'How to descale an espresso machine: Step-by-Step Guide');
+});
 const { privateAddress, readHtml } = await import('../src/net.js');
 const { renderMarkdown } = await import('../src/markdown.js');
 const { ghostToken, seal, unseal } = await import('../src/publish.js');

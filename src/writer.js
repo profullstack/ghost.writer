@@ -205,6 +205,17 @@ export function normalizeOutline(o, s) {
   return { title, meta_description: meta, sections, faq };
 }
 
+const normText = (x) => ` ${String(x || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+export const hasPhrase = (text, phrase) => normText(text).includes(normText(phrase));
+
+/** Keyword-first title from the model's subtitle, when the model will not spell the keyword. */
+export function keywordTitle(keyword, modelTitle) {
+  const k = keyword.charAt(0).toUpperCase() + keyword.slice(1);
+  const tail = String(modelTitle || '').split(/[:|–—-]\s+/).slice(1).join(' ').trim();
+  const t = tail && `${k}: ${tail}`.length <= 70 ? `${k}: ${tail}` : k;
+  return t.slice(0, 160);
+}
+
 /** Clean a model's section: drop fences, a repeated heading, and any # H1. */
 export function cleanSection(text, heading) {
   let s = String(text || '').replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -254,6 +265,16 @@ async function runArticle(id) {
     const sys = `${SYSTEM}\n\n${voice(s, brand)}`;
     const o = note(await generateJson({ system: sys, user: outlinePrompt(s, research, brand), maxTokens: 1400, temperature: 0.5 }));
     const outline = normalizeOutline(o.json, s);
+    if (!s.title && !hasPhrase(outline.title, s.keyword)) {
+      // Small models misspell the keyword in titles ("Descal"); the title is where it matters most.
+      try {
+        const t = note(await generate({ system: sys, maxTokens: 120, temperature: 0.3, attempts: 2, user: `Rewrite this article title so it contains the exact phrase "${s.keyword}" (same spelling), stays under 65 characters and stays click-worthy. Reply with the title only.\n\nTitle: ${outline.title}\n/no_think` }));
+        const fixed = str(t.text.split('\n').find((l) => l.trim()) || '', 160).replace(/^#+\s*|^"|"$|^title:\s*/gi, '');
+        outline.title = hasPhrase(fixed, s.keyword) ? fixed : keywordTitle(s.keyword, outline.title);
+      } catch {
+        outline.title = keywordTitle(s.keyword, outline.title);
+      }
+    }
     const slug = slugify(s.keyword.length > 6 ? s.keyword : outline.title);
     await step(id, `writing ${outline.sections.length} sections`, 25, { outline, title: outline.title, meta_description: outline.meta_description, slug });
 
