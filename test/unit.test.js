@@ -82,6 +82,8 @@ test('questions come from headings', () => {
 
 test('parseJson digs JSON out of a chatty reply', () => {
   assert.deepEqual(parseJson('<think>hmm</think>Sure! ```json\n{"a":[1,2,],"b":"x"}\n``` hope it helps'), { a: [1, 2], b: 'x' });
+  assert.deepEqual(parseJson('{"title":"The "best" desks","sections":[{"heading":"A"} {"heading":"B"}]}').sections.length, 2);
+  assert.deepEqual(parseJson('{"title":"Cut off","sections":[{"heading":"A","points":["x"').sections[0].heading, 'A');
   assert.equal(stripThink('<think>only thinking'), '');
   assert.equal(stripThink('reasoning</think>\nAnswer'), 'Answer');
 });

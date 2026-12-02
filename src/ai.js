@@ -8,6 +8,7 @@
  * dropped job, which would push a whole article onto the paid fallback.
  */
 import { createAiProviders } from '@profullstack/ai-providers';
+import { jsonrepair } from 'jsonrepair';
 
 const build = () => createAiProviders({
   env: {
@@ -52,20 +53,23 @@ export async function generate({ system, user, messages, maxTokens = 1200, tempe
 
 /** The first JSON object (or array) in a reply, wherever the model put it. */
 export function parseJson(text) {
-  let s = stripThink(text).replace(/```(?:json)?/gi, '');
-  const startObj = s.indexOf('{');
-  const startArr = s.indexOf('[');
+  const all = stripThink(text).replace(/```(?:json)?/gi, '');
+  const startObj = all.indexOf('{');
+  const startArr = all.indexOf('[');
   const start = startObj < 0 ? startArr : startArr < 0 ? startObj : Math.min(startObj, startArr);
   if (start < 0) throw new Error('no JSON in the reply');
-  const close = s[start] === '{' ? '}' : ']';
-  const end = s.lastIndexOf(close);
-  if (end <= start) throw new Error('unfinished JSON in the reply');
-  s = s.slice(start, end + 1);
+  const close = all[start] === '{' ? '}' : ']';
+  const end = all.lastIndexOf(close);
+  if (end > start) {
+    const s = all.slice(start, end + 1);
+    try { return JSON.parse(s); } catch { /* repaired below */ }
+    try { return JSON.parse(s.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')); } catch { /* repaired below */ }
+  }
+  // Small models leave unescaped inner quotes, missing commas and cut-off output.
   try {
-    return JSON.parse(s);
+    return JSON.parse(jsonrepair(all.slice(start).trim()));
   } catch {
-    // Small models leave trailing commas and smart quotes.
-    return JSON.parse(s.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"'));
+    throw new Error('the model returned JSON that could not be repaired');
   }
 }
 

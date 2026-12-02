@@ -263,8 +263,17 @@ async function runArticle(id) {
     // 2. Outline
     await step(id, 'planning the outline', 18);
     const sys = `${SYSTEM}\n\n${voice(s, brand)}`;
-    const o = note(await generateJson({ system: sys, user: outlinePrompt(s, research, brand), maxTokens: 1400, temperature: 0.5 }));
-    const outline = normalizeOutline(o.json, s);
+    let outline;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const o = note(await generateJson({ system: sys, user: outlinePrompt(s, research, brand), maxTokens: 2200, temperature: attempt === 1 ? 0.5 : 0.3 }));
+        outline = normalizeOutline(o.json, s);
+        break;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        await step(id, `planning the outline (try ${attempt + 1})`, 18);
+      }
+    }
     if (!s.title && !hasPhrase(outline.title, s.keyword)) {
       // Small models misspell the keyword in titles ("Descal"); the title is where it matters most.
       try {
