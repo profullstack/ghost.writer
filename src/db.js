@@ -144,6 +144,20 @@ CREATE TABLE IF NOT EXISTS publications (
 );
 CREATE INDEX IF NOT EXISTS publications_article ON publications(article_id, at DESC);
 
+CREATE TABLE IF NOT EXISTS kv (
+  k text PRIMARY KEY,
+  v text NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_pending (
+  state text PRIMARY KEY,
+  account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  verifier text NOT NULL,
+  client_id text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id text PRIMARY KEY,
   account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

@@ -8,6 +8,7 @@ import * as W from './writer.js';
 import * as B from './brands.js';
 import * as X from './assist.js';
 import * as P from './publish.js';
+import { mountBl0ggers } from './bl0ggers.js';
 import { getJob } from './jobs.js';
 import { scoreArticle } from './seo.js';
 import { researchKeyword } from './research.js';
@@ -97,6 +98,7 @@ app.get('/ghostwriter-cli.tgz', async (c) => {
 });
 
 mountAuth(app);
+mountBl0ggers(app);
 
 /* ------------------------------------------------------------- API -- */
 const body = async (c) => {
@@ -189,6 +191,7 @@ app.delete('/api/v1/brands/:id', async (c) => c.json(await B.deleteBrand(await n
 app.post('/api/v1/brands/:id/links/refresh', async (c) => c.json(await B.refreshLinks(await need(c), c.req.param('id'))));
 
 // Integrations
+app.get('/api/v1/integrations/providers', (c) => c.json({ providers: P.PROVIDERS, webhook_presets: Object.keys(P.WEBHOOK_PRESETS) }));
 app.get('/api/v1/integrations', async (c) => c.json({ integrations: await P.listIntegrations(await need(c)) }));
 app.post('/api/v1/integrations', async (c) => c.json(await P.addIntegration(await need(c), await body(c)), 201));
 app.delete('/api/v1/integrations/:id', async (c) => c.json(await P.removeIntegration(await need(c), c.req.param('id'))));
