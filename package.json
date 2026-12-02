@@ -1,0 +1,27 @@
+{
+  "name": "ghost.writer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An AI ghostwriter for SEO articles: live search research, outlines, long-form drafts, SEO scoring, brand voice, internal links, and one-click publishing to WordPress, Ghost or a webhook. Pay as you go in words. Runs on c0mpute.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@profullstack/ai-providers": "0.3.3",
+    "@profullstack/coinpay-onboard": "0.5.1",
+    "@profullstack/footer": "0.7.3",
+    "@profullstack/stack": "0.6.2",
+    "@profullstack/throttle": "0.5.2",
+    "hono": "4.13.23",
+    "marked": "18.4.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules
+.c0mpute
+.env
+*.log
+.claude/

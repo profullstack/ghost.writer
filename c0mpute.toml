@@ -1,0 +1,16 @@
+# `git push c0 main` stores this repo on c0mpute git and deploys it as a c0mpute app.
+# Same settings as deploy/deploy.sh. Secrets are set by app NAME on the machine you deploy from:
+#   c0mpute apps secrets set ghost-writer C0MPUTE_API_KEY=... COINPAY_OAUTH_CLIENT_ID=... ...
+[app]
+name = "ghost-writer"
+port = 8080
+health = "/health"
+state = "/data"            # Postgres 18 + pgvector PGDATA, snapshotted to the standby holders
+snapshot_secs = 30
+memory_mb = 512
+cpus = 0.5
+replicas = 3
+
+[app.env]
+NODE_ENV = "production"
+SITE_URL = "https://ghost.writer.pit.world/"
