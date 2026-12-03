@@ -14,6 +14,7 @@ process.env.FREE_WORDS = '20000';
 let app, db, ai, research, net, accounts, signWebhook;
 let hook, hookUrl;
 const got = [];
+const rendered = [];
 
 before(async () => {
   if (skip) return;
@@ -33,6 +34,9 @@ before(async () => {
   ]);
   ai.setAi(async ({ user, messages }) => {
     const u = user || messages?.at(-1)?.content || '';
+    if (u.includes('one featured image for the whole article')) {
+      return { text: '{"featured":{"scene":"A steaming espresso machine on a marble counter, citric acid sachet beside it","alt":"Espresso machine ready for descaling"},"sections":[{"scene":"Close-up of limescale inside a boiler","alt":"Limescale in a boiler"},{"scene":"Water hardness test strips next to a kettle","alt":"Testing water hardness"}]}', provider: 'stub', model: 'stub-1' };
+    }
     if (u.includes('Plan an article')) {
       return { text: '<think>planning</think>```json\n{"title":"How to Descale an Espresso Machine Safely","meta_description":"Learn how to descale an espresso machine with citric acid, how often to do it, and which mistakes damage the boiler. Clear steps for home baristas.","sections":[{"heading":"Why descaling matters","points":["limescale"]},{"heading":"How to descale an espresso machine","points":["steps"]},{"heading":"How often to descale","points":["water hardness"]}],"faq":["Can I use vinegar?","Does descaling void the warranty?"]}\n```', provider: 'stub', model: 'stub-1' };
     }
@@ -43,6 +47,12 @@ before(async () => {
     if (u.includes('brand strategist') || u.includes('Website:')) return { text: '{"name":"Acme Coffee","about":"Coffee gear shop.","audience":"home baristas","voice":"warm, plain","offers":"grinders, kettles"}', provider: 'stub', model: 'stub-1' };
     if (u.includes('Write ONLY section')) return { text: '## Repeated heading\nLimescale builds up in the boiler when hard water heats. Citric acid dissolves it. [Water guide](https://example.com/a)\n\n- Empty the tank\n- Mix the descaler\n- Run it through', provider: 'stub', model: 'stub-1' };
     return { text: 'Here are some title ideas: 1. Descale like a pro.', provider: 'stub', model: 'stub-1' };
+  });
+  const images = await import('../src/images.js');
+  images.setRender(async (req) => {
+    rendered.push(req);
+    // A real (tiny) PNG: signature + IHDR, padded past the empty-image guard.
+    return { bytes: Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(2000)]), mime: 'image/png', provider: 'stub' };
   });
   accounts.setCoinPay({
     createCheckoutSession: async () => ({ id: 'cs_test_1', url: 'https://coinpayportal.com/checkout/cs_test_1' }),
@@ -139,6 +149,37 @@ test('the whole flow', { skip }, async () => {
   assert.ok(art.markdown.includes('## Key takeaways'));
   assert.ok(art.markdown.includes('## How often to descale'));
   assert.ok(art.markdown.includes('## Frequently asked questions'));
+
+  // images: planned by the model, drawn (stub renderer), stored, served, placed under their H2
+  const imgs = await until(async () => {
+    const r = (await call('GET', `/api/v1/articles/${id}/images`, { key })).json;
+    return r.images.length && r.images.every((i) => i.state === 'done' || i.state === 'failed') && r;
+  });
+  assert.equal(imgs.images.length, 3);
+  assert.ok(imgs.images.every((i) => i.state === 'done'), JSON.stringify(imgs.images));
+  assert.equal(imgs.images[0].role, 'featured');
+  assert.ok(imgs.featured_image.url.startsWith('https://ghost.writer.pit.world/img/'));
+  assert.ok(rendered[0].prompt.startsWith('A steaming espresso machine on a marble counter'), rendered[0].prompt);
+  assert.ok(rendered[0].prompt.includes('no text'));
+  const file = new URL(imgs.featured_image.url).pathname;
+  const served = await app.request(file);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/png');
+  assert.equal((await app.request('/img/nope.png')).status, 404);
+  const withImgs = (await call('GET', `/api/v1/articles/${id}`, { key })).json;
+  const inline = imgs.images.filter((i) => i.role === 'section');
+  for (const i of inline) assert.ok(withImgs.markdown.includes(`## ${i.heading}\n\n![`) && withImgs.markdown.includes(i.url), i.heading);
+  // redraw one: the old URL leaves the text, the new one goes under the same heading
+  const rd = await call('POST', `/api/v1/articles/${id}/images/${inline[0].id}/retry`, { key, body: {} });
+  assert.equal(rd.status, 202, rd.text);
+  const redrawn = await until(async () => {
+    const r = (await call('GET', `/api/v1/articles/${id}/images`, { key })).json;
+    return r.images.every((i) => i.state === 'done') && r.images.some((i) => i.id === rd.json.id) && r;
+  });
+  assert.equal(redrawn.images.length, 3);
+  const md2 = (await call('GET', `/api/v1/articles/${id}`, { key })).json.markdown;
+  assert.ok(!md2.includes(inline[0].url));
+  assert.ok(md2.includes(redrawn.images.find((i) => i.id === rd.json.id).url));
   assert.ok(art.markdown.includes('## Sources'));
   assert.ok(!art.markdown.includes('Repeated heading'));
   assert.ok(art.research.results.length === 2);
@@ -166,6 +207,8 @@ test('the whole flow', { skip }, async () => {
   const [, t, v1] = /t=(\d+),v1=([0-9a-f]+)/.exec(sent.headers['x-ghostwriter-signature']);
   assert.equal(v1, createHmac('sha256', integ.json.signing_secret).update(`${t}.${sent.body}`).digest('hex'));
   assert.equal(JSON.parse(sent.body).slug, art.slug);
+  assert.ok(JSON.parse(sent.body).featured_image.url.includes('/img/'));
+  assert.equal(JSON.parse(sent.body).images.length, 3);
 
   // webhook presets check the host
   const zap = await call('POST', '/api/v1/integrations', { key, body: { kind: 'webhook', preset: 'zapier', url: hookUrl } });
@@ -232,6 +275,8 @@ test('the whole flow', { skip }, async () => {
   assert.equal(args.external_id, `ghostwriter:${id}`);
   assert.equal(args.status, 'draft');
   assert.ok(args.markdown.length > 100);
+  assert.equal(args.image_url, imgs.featured_image.url);
+  assert.ok(args.markdown.includes('/img/'));
 
   // rewrite job
   const rw = await call('POST', '/api/v1/rewrite', { key, body: { text: 'This passage is far too long and wordy for anyone.', instruction: 'shorter' } });

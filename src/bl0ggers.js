@@ -203,6 +203,7 @@ export async function sendBl0ggers(integration, secret, a, status) {
   const args = {
     title: a.title, markdown: a.markdown, excerpt: str(a.meta_description, 300), slug: a.slug,
     status: status === 'publish' ? 'published' : 'draft', external_id: `ghostwriter:${a.id}`,
+    ...(a.featured_image?.url ? { image_url: a.featured_image.url } : {}),
   };
   let access = await liveToken(integration, secret);
   let d;

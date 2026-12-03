@@ -167,3 +167,21 @@ test('cli tarball has the package', async () => {
   assert.ok(tar.includes('package/package.json'));
   assert.ok(tar.includes('package/bin/ghostwriter.js'));
 });
+
+const { insertImage, pickSpread, readImageSettings, imagePrompt } = await import('../src/images.js');
+test('article images: settings, spread, placement, prompt', () => {
+  assert.deepEqual(readImageSettings({}), { images: 3, image_style: 'photo' });
+  assert.deepEqual(readImageSettings({ images: 0, image_style: 'nope' }), { images: 0, image_style: 'photo' });
+  assert.equal(readImageSettings({ images: 9 }).images, 3);
+  assert.equal(readImageSettings({ images: false }).images, 0);
+  assert.deepEqual(pickSpread(['a', 'b', 'c', 'd', 'e', 'f'], 2), ['b', 'e']);
+  assert.deepEqual(pickSpread(['a'], 2), ['a']);
+  const md = '## One\n\nText.\n\n## Two\n\nMore.\n';
+  const out = insertImage(md, 'Two', 'https://x/img/a.png', 'An [alt]');
+  assert.ok(out.includes('## Two\n\n![An  alt ](https://x/img/a.png)\n\nMore.'), out);
+  assert.equal(insertImage(out, 'Two', 'https://x/img/a.png', 'again'), out);
+  assert.equal(insertImage(md, 'Missing', 'https://x/img/b.png', 'b'), md);
+  const p = imagePrompt('A kettle on a stove', 'illustration');
+  assert.ok(p.startsWith('A kettle on a stove. modern flat editorial illustration'));
+  assert.ok(p.endsWith('no frames.'));
+});

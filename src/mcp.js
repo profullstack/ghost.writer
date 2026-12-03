@@ -14,13 +14,14 @@ import * as P from './publish.js';
 import { getJob } from './jobs.js';
 import { scoreArticle } from './seo.js';
 import { researchKeyword } from './research.js';
+import * as I from './images.js';
 import { GwError } from './util.js';
 import { SITE, VERSION } from './version.js';
 
 const text = (v) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
 const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] });
 
-export const TOOL_NAMES = ['account', 'write_article', 'article_status', 'get_article', 'list_articles', 'update_article', 'export_article', 'seo_score', 'research_keyword', 'article_ideas', 'rewrite', 'job_status', 'list_brands', 'create_brand', 'import_brand', 'update_brand', 'list_integrations', 'publish_article'];
+export const TOOL_NAMES = ['account', 'write_article', 'article_status', 'get_article', 'list_articles', 'update_article', 'export_article', 'seo_score', 'research_keyword', 'article_ideas', 'rewrite', 'job_status', 'list_brands', 'create_brand', 'import_brand', 'update_brand', 'list_integrations', 'publish_article', 'article_images'];
 
 export function buildMcpServer(account) {
   const server = new McpServer({ name: 'ghost.writer', version: VERSION }, {
@@ -57,6 +58,8 @@ export function buildMcpServer(account) {
     instructions: z.string().optional().describe('Extra instructions for the writer'),
     brand_id: z.string().optional(),
     faq: z.boolean().optional(), takeaways: z.boolean().optional(), sources: z.boolean().optional(), research: z.boolean().optional(), internal_links: z.boolean().optional(),
+    images: z.number().int().min(0).max(3).optional().describe('Images drawn after the text: 0 none, 1 cover only, 2-3 cover + in-article (default 3). Free; a few minutes each on c0mpute.'),
+    image_style: z.enum(Object.keys(I.STYLES)).optional().describe('Look of the images (default photo)'),
   }, async (args) => {
     const a = await W.createArticle(account, args);
     return { id: a.id, state: a.state, step: a.step, reserved_words: a.charged, poll: 'article_status' };
@@ -94,6 +97,15 @@ export function buildMcpServer(account) {
     id: z.string(), name: z.string().optional(), url: z.string().optional(), about: z.string().optional(), audience: z.string().optional(), voice: z.string().optional(), offers: z.string().optional(), mention: z.enum(['none', 'light', 'heavy']).optional(),
   }, ({ id, ...p }) => B.updateBrand(account, id, p));
   reg('list_integrations', 'Your publishing targets (bl0ggers, WordPress, Ghost, DEV, Hashnode, Micropub, webhooks). bl0ggers is connected by signing in on the Publishing page of the web app.', {}, () => P.listIntegrations(account));
+  reg('article_images', 'Images of an article (cover + in-article, with public URLs once drawn). action "add" draws a new set (count 1-3, style), "redraw" re-renders one image_id, optionally with a new scene description. Drawing takes a few minutes; call again with no action to check.', {
+    id: z.string(), action: z.enum(['list', 'add', 'redraw']).optional(), count: z.number().int().min(1).max(3).optional(),
+    style: z.enum(Object.keys(I.STYLES)).optional(), image_id: z.string().optional(), scene: z.string().optional(),
+  }, async ({ id, action = 'list', count, style, image_id: imageId, scene }) => {
+    if (action === 'add') return I.addImages(account, id, { count, style });
+    if (action === 'redraw') return I.retryImage(account, id, imageId || '', { scene });
+    const a = await W.getArticle(account, id);
+    return { images: a.images, featured_image: a.featured_image };
+  });
   reg('publish_article', 'Send a finished article to a publishing target as a draft (default) or published.', { id: z.string(), integration_id: z.string(), status: z.enum(['draft', 'publish']).optional() }, ({ id, ...o }) => P.publishArticle(account, id, o));
   return server;
 }

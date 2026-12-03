@@ -14,6 +14,7 @@ import { all, one, q } from './db.js';
 import { normalizeUrl, safeFetch } from './net.js';
 import { getArticle } from './writer.js';
 import { sendBl0ggers } from './bl0ggers.js';
+import { imageBytes } from './images.js';
 import { GwError, esc, newId, str } from './util.js';
 
 export const KINDS = ['bl0ggers', 'wordpress', 'ghost', 'devto', 'hashnode', 'micropub', 'webhook'];
@@ -179,7 +180,7 @@ ${articleHtml(a)}</article></body></html>
 }
 
 export function articleMarkdown(a) {
-  return `---\ntitle: ${JSON.stringify(a.title)}\ndescription: ${JSON.stringify(a.meta_description)}\nslug: ${a.slug}\nkeyword: ${JSON.stringify(a.keyword)}\n---\n\n# ${a.title}\n\n${a.markdown}`;
+  return `---\ntitle: ${JSON.stringify(a.title)}\ndescription: ${JSON.stringify(a.meta_description)}\nslug: ${a.slug}\nkeyword: ${JSON.stringify(a.keyword)}\n${a.featured_image?.url ? `image: ${JSON.stringify(a.featured_image.url)}\n` : ''}---\n\n# ${a.title}\n\n${a.markdown}`;
 }
 
 /** Ghost Admin API token: a 5-minute HS256 JWT signed with the key's hex secret. */
@@ -209,11 +210,12 @@ async function send(integration, a, status) {
   if (integration.kind === 'bl0ggers') return sendBl0ggers(integration, secret, a, status);
   const html = articleHtml(a);
   const live = status === 'publish';
+  const cover = a.featured_image?.url ? a.featured_image : null;
   if (integration.kind === 'devto') {
     const r = await safeFetch('https://dev.to/api/articles', {
       method: 'POST', timeoutMs: 30_000,
       headers: { 'content-type': 'application/json', 'api-key': secret.api_key, accept: 'application/vnd.forem.api-v1+json' },
-      body: JSON.stringify({ article: { title: a.title, body_markdown: a.markdown, published: live, description: str(a.meta_description, 250) } }),
+      body: JSON.stringify({ article: { title: a.title, body_markdown: a.markdown, published: live, description: str(a.meta_description, 250), ...(cover ? { main_image: cover.url } : {}) } }),
     });
     let d = {};
     try { d = JSON.parse(r.text); } catch { /* not json */ }
@@ -223,7 +225,8 @@ async function send(integration, a, status) {
   if (integration.kind === 'hashnode') {
     const input = {
       title: a.title, contentMarkdown: a.markdown, publicationId: secret.publication_id, slug: a.slug,
-      metaTags: { title: a.title, description: str(a.meta_description, 300) },
+      metaTags: { title: a.title, description: str(a.meta_description, 300), ...(cover ? { image: cover.url } : {}) },
+      ...(cover ? { coverImageOptions: { coverImageURL: cover.url } } : {}),
     };
     if (live) {
       const d = await hashnodeGql(secret.token, 'mutation($input:PublishPostInput!){publishPost(input:$input){post{id url}}}', { input: { ...input, tags: [] } });
@@ -239,17 +242,38 @@ async function send(integration, a, status) {
       headers: { 'content-type': 'application/json', authorization: `Bearer ${secret.token}`, accept: 'application/json' },
       body: JSON.stringify({
         type: ['h-entry'],
-        properties: { name: [a.title], content: [{ html }], summary: [a.meta_description], 'mp-slug': [a.slug], 'post-status': [live ? 'published' : 'draft'] },
+        properties: { name: [a.title], content: [{ html }], summary: [a.meta_description], 'mp-slug': [a.slug], 'post-status': [live ? 'published' : 'draft'], ...(cover ? { photo: [{ value: cover.url, alt: cover.alt }] } : {}) },
       }),
     });
     if (!r.ok) throw new GwError(`the Micropub endpoint said ${r.status}: ${str(r.text, 200)}`, 502);
     return { remote_url: r.headers.get('location') || '' };
   }
   if (integration.kind === 'wordpress') {
+    const basic = `Basic ${Buffer.from(`${secret.username}:${secret.app_password}`).toString('base64')}`;
+    // The cover is uploaded to the Media Library (featured_media needs a local attachment); in-article images stay hotlinked.
+    let featuredMedia = null;
+    const img = cover ? await imageBytes(cover.id) : null;
+    if (img) {
+      const ext = img.mime === 'image/jpeg' ? 'jpg' : img.mime === 'image/webp' ? 'webp' : 'png';
+      const up = await safeFetch(`${integration.target}/wp-json/wp/v2/media`, {
+        method: 'POST', body: img.bytes, timeoutMs: 60_000,
+        headers: { 'content-type': img.mime, 'content-disposition': `attachment; filename="${a.slug || 'cover'}.${ext}"`, authorization: basic, accept: 'application/json' },
+      });
+      try {
+        const m = JSON.parse(up.text);
+        if (up.ok && m.id) {
+          featuredMedia = m.id;
+          await safeFetch(`${integration.target}/wp-json/wp/v2/media/${m.id}`, {
+            method: 'POST', timeoutMs: 20_000, headers: { 'content-type': 'application/json', authorization: basic },
+            body: JSON.stringify({ alt_text: cover.alt || a.title }),
+          }).catch(() => {});
+        }
+      } catch { /* publish without a cover rather than fail */ }
+    }
     const r = await safeFetch(`${integration.target}/wp-json/wp/v2/posts`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Basic ${Buffer.from(`${secret.username}:${secret.app_password}`).toString('base64')}`, accept: 'application/json' },
-      body: JSON.stringify({ title: a.title, content: html, excerpt: a.meta_description, slug: a.slug, status: status === 'publish' ? 'publish' : 'draft' }),
+      headers: { 'content-type': 'application/json', authorization: basic, accept: 'application/json' },
+      body: JSON.stringify({ title: a.title, content: html, excerpt: a.meta_description, slug: a.slug, status: status === 'publish' ? 'publish' : 'draft', ...(featuredMedia ? { featured_media: featuredMedia } : {}) }),
       timeoutMs: 30_000,
     });
     let d = {};
@@ -261,7 +285,7 @@ async function send(integration, a, status) {
     const r = await safeFetch(`${integration.target}/ghost/api/admin/posts/?source=html`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Ghost ${ghostToken(secret.admin_key)}`, 'accept-version': 'v5.0' },
-      body: JSON.stringify({ posts: [{ title: a.title, html, slug: a.slug, custom_excerpt: a.meta_description.slice(0, 300), meta_description: a.meta_description, status: status === 'publish' ? 'published' : 'draft' }] }),
+      body: JSON.stringify({ posts: [{ title: a.title, html, slug: a.slug, custom_excerpt: a.meta_description.slice(0, 300), meta_description: a.meta_description, status: status === 'publish' ? 'published' : 'draft', ...(cover ? { feature_image: cover.url, feature_image_alt: str(cover.alt, 190) } : {}) }] }),
       timeoutMs: 30_000,
     });
     let d = {};
@@ -271,7 +295,9 @@ async function send(integration, a, status) {
   }
   const payload = JSON.stringify({
     event: 'article.publish', status, id: a.id, title: a.title, slug: a.slug, meta_description: a.meta_description, keyword: a.keyword,
-    markdown: a.markdown, html, words: a.words, seo_score: a.seo?.score ?? null, sent_at: new Date().toISOString(),
+    markdown: a.markdown, html, words: a.words,
+    featured_image: cover ? { url: cover.url, alt: cover.alt } : null,
+    images: (a.images || []).filter((i) => i.url).map((i) => ({ url: i.url, alt: i.alt, role: i.role, heading: i.heading })), seo_score: a.seo?.score ?? null, sent_at: new Date().toISOString(),
   });
   const ts = Math.floor(Date.now() / 1000);
   const sig = createHmac('sha256', secret.secret).update(`${ts}.${payload}`).digest('hex');

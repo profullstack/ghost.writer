@@ -95,6 +95,8 @@ async function writeView() {
 <label>Point of view<select name="pov">${opt(G.povs, 'second')}</select></label>
 <label>Language<input name="language" value="English"></label>
 <label>Brand<select name="brand_id"><option value="">No brand</option>${brands.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+<label>Images<select name="images"><option value="3">Cover + 2 in the article</option><option value="1">Cover only</option><option value="0">No images</option></select></label>
+<label>Image style<select name="image_style">${(G.image_styles || ['photo', 'illustration', '3d', 'cinematic']).map((s) => `<option value="${esc(s)}">${esc({ photo: 'Editorial photo', illustration: 'Illustration', '3d': '3D render', cinematic: 'Cinematic' }[s] || s)}</option>`).join('')}</select></label>
 <details class="wide"><summary>More options</summary><div class="form">
 <label class="wide">Title (optional)<input name="title" value="${esc(prefill.title || '')}" placeholder="Leave empty to have one written"></label>
 <label class="wide">Secondary keywords<input name="secondary" placeholder="comma separated"></label>
@@ -116,6 +118,7 @@ async function writeView() {
     const d = Object.fromEntries(new FormData(f));
     for (const k of ['research', 'takeaways', 'faq', 'sources', 'internal_links']) d[k] = !!f[k].checked;
     if (!d.brand_id) delete d.brand_id;
+    d.images = Number(d.images);
     try {
       const a = await api('/articles', { method: 'POST', body: d });
       refreshMe();
@@ -180,11 +183,30 @@ ${a.outline ? `<ol class="outline">${a.outline.sections.map((s) => `<li>${esc(s.
 <section id="pane"></section>`;
   const pane = $('#pane');
   if (tab === 'preview') {
-    pane.innerHTML = `<article class="prose card"><h1>${esc(a.title)}</h1>${a.html}</article>
+    const imgs = a.images || [];
+    const drawing = imgs.some((i) => i.state === 'queued' || i.state === 'working');
+    const label = (i) => (i.role === 'featured' ? 'Cover' : esc(i.heading || 'In-article'));
+    const imgCard = imgs.length
+      ? `<div class="card"><h3>Images ${drawing ? '<span class="pill">drawing on c0mpute, a few minutes each</span>' : ''}</h3><div class="img-grid">${imgs.map((i) => `<figure>
+${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener"><img src="${esc(i.url)}" alt="${esc(i.alt)}" loading="lazy"></a>` : `<div class="img-wait ${i.state === 'failed' ? 'bad' : ''}">${i.state === 'failed' ? esc(i.error || 'failed') : i.state === 'working' ? 'Drawing…' : 'Queued…'}</div>`}
+<figcaption><b>${label(i)}</b> ${i.state === 'done' || i.state === 'failed' ? `<button class="btn small" data-redraw="${i.id}">${i.state === 'failed' ? 'Try again' : 'Redraw'}</button>` : ''}</figcaption></figure>`).join('')}</div></div>`
+      : `<div class="card"><p>No images yet. <button class="btn small" id="add-img">Add a cover + 2 images</button> <span class="mute small">Free; drawn on c0mpute in a few minutes.</span></p></div>`;
+    const cover = imgs.find((i) => i.role === 'featured' && i.url);
+    pane.innerHTML = `${imgCard}<article class="prose card">${cover ? `<img class="cover" src="${esc(cover.url)}" alt="${esc(cover.alt)}">` : ''}<h1>${esc(a.title)}</h1>${a.html}</article>
 <p><button class="btn" id="copy-md">Copy Markdown</button> <button class="btn" id="copy-html">Copy HTML</button>
 <a class="btn" href="/api/v1/articles/${id}/export?format=md">Download .md</a> <a class="btn" href="/api/v1/articles/${id}/export?format=html">Download .html</a></p>`;
     $('#copy-md').onclick = () => navigator.clipboard.writeText(`# ${a.title}\n\n${a.markdown}`).then(() => toast('Markdown copied'));
     $('#copy-html').onclick = () => navigator.clipboard.writeText(a.html).then(() => toast('HTML copied'));
+    if ($('#add-img')) $('#add-img').onclick = async () => {
+      try { await api(`/articles/${id}/images`, { method: 'POST', body: { count: 3 } }); articleView(id, 'preview'); } catch (err) { toast(err.message, true); }
+    };
+    pane.onclick = async (e) => {
+      const rid = e.target.dataset?.redraw;
+      if (!rid) return;
+      try { await api(`/articles/${id}/images/${rid}/retry`, { method: 'POST', body: {} }); articleView(id, 'preview'); } catch (err) { toast(err.message, true); }
+    };
+    // Images land minutes after the text: refresh this view until they are all drawn.
+    if (drawing) timer = setInterval(() => { if (location.hash.startsWith(`#article/${id}`)) articleView(id, 'preview'); else clearInterval(timer); }, 20000);
   } else if (tab === 'edit') {
     pane.innerHTML = `<form id="ef" class="card form">
 <label class="wide">Title <span class="mute small" id="tl"></span><input name="title" value="${esc(a.title)}"></label>
