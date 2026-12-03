@@ -17,6 +17,7 @@ import { researchKeyword } from './research.js';
 import { scoreArticle } from './seo.js';
 import { pickLinks } from './brands.js';
 import { reserve, settle } from './accounts.js';
+import { imagesFor, queueImages, readImageSettings } from './images.js';
 import { GwError, clamp, countWords, newId, slugify, str } from './util.js';
 
 export const TYPES = [
@@ -72,6 +73,7 @@ export function readSettings(input = {}) {
     research: input.research !== false,
     internal_links: input.internal_links !== false,
     brand_id: input.brand_id ? str(input.brand_id, 40) : null,
+    ...readImageSettings(input),
   };
 }
 
@@ -353,6 +355,8 @@ async function runArticle(id) {
     const charged = await settle(art.account_id, ref, Number(art.charged), words);
     await q(`UPDATE articles SET state='done', step='done', progress=100, markdown=$2, words=$3, charged=$4, seo=$5, model=$6, updated_at=now(), finished_at=now() WHERE id=$1`,
       [id, markdown, words, charged, JSON.stringify(seo), [...models].join(', ').slice(0, 300)]);
+    // Images come after: they take minutes on c0mpute and never hold up (or fail) the article.
+    if (s.images) queueImages(id).catch((e) => console.error('images not queued', id, e.message));
   } catch (e) {
     console.error('article failed', id, String(e?.stack || e).slice(0, 400));
     await settle(art.account_id, ref, Number(art.charged), 0).catch(() => {});
@@ -382,6 +386,9 @@ export async function getArticle(account, id, { research = false } = {}) {
   const a = await one(`SELECT ${PUBLIC_COLS}${research ? ', research' : ''} FROM articles WHERE id=$1 AND account_id=$2`, [str(id, 40), account.id]);
   if (!a) throw new GwError('article not found', 404);
   if (a.state === 'queued') a.queue_position = waiting.indexOf(a.id) + 1 || null;
+  a.images = await imagesFor(a.id);
+  const featured = a.images.find((i) => i.role === 'featured' && i.url);
+  a.featured_image = featured ? { id: featured.id, url: featured.url, alt: featured.alt, mime: featured.mime } : null;
   return a;
 }
 
