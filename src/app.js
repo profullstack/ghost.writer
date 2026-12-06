@@ -8,6 +8,8 @@ import * as W from './writer.js';
 import * as B from './brands.js';
 import * as X from './assist.js';
 import * as P from './publish.js';
+import { mountBl0ggers } from './bl0ggers.js';
+import * as I from './images.js';
 import { getJob } from './jobs.js';
 import { scoreArticle } from './seo.js';
 import { researchKeyword } from './research.js';
@@ -61,6 +63,13 @@ app.get('/static/:file', (c) => {
   if (!files.has(f)) return c.text('not found', 404);
   return c.body(files.get(f), 200, { 'content-type': STATIC[f], 'cache-control': 'public, max-age=3600' });
 });
+// Article images: public by unguessable id, so CMSs can hotlink them; the bytes never change.
+app.get('/img/:file', async (c) => {
+  const m = /^([a-z0-9]{8,40})\.(png|jpg|webp)$/.exec(c.req.param('file'));
+  const img = m ? await I.imageBytes(m[1]) : null;
+  if (!img) return c.text('not found', 404);
+  return c.body(img.bytes, 200, { 'content-type': img.mime, 'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*' });
+});
 app.get('/favicon.ico', (c) => c.redirect('/static/icon.svg', 301));
 app.get('/manifest.webmanifest', (c) => c.body(files.get('manifest.webmanifest'), 200, { 'content-type': STATIC['manifest.webmanifest'] }));
 
@@ -97,6 +106,7 @@ app.get('/ghostwriter-cli.tgz', async (c) => {
 });
 
 mountAuth(app);
+mountBl0ggers(app);
 
 /* ------------------------------------------------------------- API -- */
 const body = async (c) => {
@@ -108,7 +118,7 @@ const body = async (c) => {
 };
 
 app.get('/api/v1', (c) => c.json({ name: NAME, version: VERSION, docs: `${SITE}docs`, mcp: `${SITE}mcp`, auth: 'Authorization: Bearer gw_...' }));
-app.get('/api/v1/options', (c) => c.json({ types: W.TYPES, lengths: W.LENGTHS, tones: W.TONES, povs: W.POVS, packs: A.PACKS, free_words: A.FREE_WORDS() }));
+app.get('/api/v1/options', (c) => c.json({ types: W.TYPES, lengths: W.LENGTHS, tones: W.TONES, povs: W.POVS, packs: A.PACKS, free_words: A.FREE_WORDS(), image_styles: Object.keys(I.STYLES), max_images: I.MAX_IMAGES }));
 
 app.post('/api/v1/signup', async (c) => {
   const b = await body(c);
@@ -160,6 +170,15 @@ app.get('/api/v1/articles/:id/export', async (c) => {
   return c.body(P.articleMarkdown(a), 200, { 'content-type': 'text/markdown; charset=utf-8', 'content-disposition': `attachment; filename="${name}.md"` });
 });
 app.post('/api/v1/articles/:id/publish', async (c) => c.json(await P.publishArticle(await need(c), c.req.param('id'), await body(c))));
+app.get('/api/v1/articles/:id/images', async (c) => {
+  const a = await W.getArticle(await need(c), c.req.param('id'));
+  return c.json({ images: a.images, featured_image: a.featured_image, styles: Object.keys(I.STYLES) });
+});
+app.post('/api/v1/articles/:id/images', async (c) => {
+  const b = await body(c);
+  return c.json(await I.addImages(await need(c), c.req.param('id'), { count: b.count, style: b.style }), 202);
+});
+app.post('/api/v1/articles/:id/images/:image/retry', async (c) => c.json(await I.retryImage(await need(c), c.req.param('id'), c.req.param('image'), { scene: (await body(c)).scene }), 202));
 app.get('/api/v1/articles/:id/publications', async (c) => c.json({ publications: await P.publications(await need(c), c.req.param('id')) }));
 
 // Tools
@@ -189,6 +208,7 @@ app.delete('/api/v1/brands/:id', async (c) => c.json(await B.deleteBrand(await n
 app.post('/api/v1/brands/:id/links/refresh', async (c) => c.json(await B.refreshLinks(await need(c), c.req.param('id'))));
 
 // Integrations
+app.get('/api/v1/integrations/providers', (c) => c.json({ providers: P.PROVIDERS, webhook_presets: Object.keys(P.WEBHOOK_PRESETS) }));
 app.get('/api/v1/integrations', async (c) => c.json({ integrations: await P.listIntegrations(await need(c)) }));
 app.post('/api/v1/integrations', async (c) => c.json(await P.addIntegration(await need(c), await body(c)), 201));
 app.delete('/api/v1/integrations/:id', async (c) => c.json(await P.removeIntegration(await need(c), c.req.param('id'))));

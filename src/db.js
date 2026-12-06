@@ -144,6 +144,42 @@ CREATE TABLE IF NOT EXISTS publications (
 );
 CREATE INDEX IF NOT EXISTS publications_article ON publications(article_id, at DESC);
 
+CREATE TABLE IF NOT EXISTS article_images (
+  id text PRIMARY KEY,
+  article_id text NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  role text NOT NULL,
+  position integer NOT NULL DEFAULT 0,
+  heading text,
+  prompt text NOT NULL,
+  alt text NOT NULL DEFAULT '',
+  size text NOT NULL DEFAULT 'landscape',
+  state text NOT NULL,
+  current boolean NOT NULL DEFAULT true,
+  job_id text,
+  provider text,
+  mime text,
+  bytes bytea,
+  error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS article_images_article ON article_images(article_id, position);
+
+CREATE TABLE IF NOT EXISTS kv (
+  k text PRIMARY KEY,
+  v text NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_pending (
+  state text PRIMARY KEY,
+  account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  verifier text NOT NULL,
+  client_id text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id text PRIMARY KEY,
   account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

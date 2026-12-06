@@ -95,6 +95,8 @@ async function writeView() {
 <label>Point of view<select name="pov">${opt(G.povs, 'second')}</select></label>
 <label>Language<input name="language" value="English"></label>
 <label>Brand<select name="brand_id"><option value="">No brand</option>${brands.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+<label>Images<select name="images"><option value="3">Cover + 2 in the article</option><option value="1">Cover only</option><option value="0">No images</option></select></label>
+<label>Image style<select name="image_style">${(G.image_styles || ['photo', 'illustration', '3d', 'cinematic']).map((s) => `<option value="${esc(s)}">${esc({ photo: 'Editorial photo', illustration: 'Illustration', '3d': '3D render', cinematic: 'Cinematic' }[s] || s)}</option>`).join('')}</select></label>
 <details class="wide"><summary>More options</summary><div class="form">
 <label class="wide">Title (optional)<input name="title" value="${esc(prefill.title || '')}" placeholder="Leave empty to have one written"></label>
 <label class="wide">Secondary keywords<input name="secondary" placeholder="comma separated"></label>
@@ -116,6 +118,7 @@ async function writeView() {
     const d = Object.fromEntries(new FormData(f));
     for (const k of ['research', 'takeaways', 'faq', 'sources', 'internal_links']) d[k] = !!f[k].checked;
     if (!d.brand_id) delete d.brand_id;
+    d.images = Number(d.images);
     try {
       const a = await api('/articles', { method: 'POST', body: d });
       refreshMe();
@@ -180,11 +183,30 @@ ${a.outline ? `<ol class="outline">${a.outline.sections.map((s) => `<li>${esc(s.
 <section id="pane"></section>`;
   const pane = $('#pane');
   if (tab === 'preview') {
-    pane.innerHTML = `<article class="prose card"><h1>${esc(a.title)}</h1>${a.html}</article>
+    const imgs = a.images || [];
+    const drawing = imgs.some((i) => i.state === 'queued' || i.state === 'working');
+    const label = (i) => (i.role === 'featured' ? 'Cover' : esc(i.heading || 'In-article'));
+    const imgCard = imgs.length
+      ? `<div class="card"><h3>Images ${drawing ? '<span class="pill">drawing on c0mpute, a few minutes each</span>' : ''}</h3><div class="img-grid">${imgs.map((i) => `<figure>
+${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener"><img src="${esc(i.url)}" alt="${esc(i.alt)}" loading="lazy"></a>` : `<div class="img-wait ${i.state === 'failed' ? 'bad' : ''}">${i.state === 'failed' ? esc(i.error || 'failed') : i.state === 'working' ? 'Drawing…' : 'Queued…'}</div>`}
+<figcaption><b>${label(i)}</b> ${i.state === 'done' || i.state === 'failed' ? `<button class="btn small" data-redraw="${i.id}">${i.state === 'failed' ? 'Try again' : 'Redraw'}</button>` : ''}</figcaption></figure>`).join('')}</div></div>`
+      : `<div class="card"><p>No images yet. <button class="btn small" id="add-img">Add a cover + 2 images</button> <span class="mute small">Free; drawn on c0mpute in a few minutes.</span></p></div>`;
+    const cover = imgs.find((i) => i.role === 'featured' && i.url);
+    pane.innerHTML = `${imgCard}<article class="prose card">${cover ? `<img class="cover" src="${esc(cover.url)}" alt="${esc(cover.alt)}">` : ''}<h1>${esc(a.title)}</h1>${a.html}</article>
 <p><button class="btn" id="copy-md">Copy Markdown</button> <button class="btn" id="copy-html">Copy HTML</button>
 <a class="btn" href="/api/v1/articles/${id}/export?format=md">Download .md</a> <a class="btn" href="/api/v1/articles/${id}/export?format=html">Download .html</a></p>`;
     $('#copy-md').onclick = () => navigator.clipboard.writeText(`# ${a.title}\n\n${a.markdown}`).then(() => toast('Markdown copied'));
     $('#copy-html').onclick = () => navigator.clipboard.writeText(a.html).then(() => toast('HTML copied'));
+    if ($('#add-img')) $('#add-img').onclick = async () => {
+      try { await api(`/articles/${id}/images`, { method: 'POST', body: { count: 3 } }); articleView(id, 'preview'); } catch (err) { toast(err.message, true); }
+    };
+    pane.onclick = async (e) => {
+      const rid = e.target.dataset?.redraw;
+      if (!rid) return;
+      try { await api(`/articles/${id}/images/${rid}/retry`, { method: 'POST', body: {} }); articleView(id, 'preview'); } catch (err) { toast(err.message, true); }
+    };
+    // Images land minutes after the text: refresh this view until they are all drawn.
+    if (drawing) timer = setInterval(() => { if (location.hash.startsWith(`#article/${id}`)) articleView(id, 'preview'); else clearInterval(timer); }, 20000);
   } else if (tab === 'edit') {
     pane.innerHTML = `<form id="ef" class="card form">
 <label class="wide">Title <span class="mute small" id="tl"></span><input name="title" value="${esc(a.title)}"></label>
@@ -238,7 +260,7 @@ ${r.median_words ? `<p class="mute">Median length of the pages read: ${fmt(r.med
     pane.innerHTML = `<div class="card">${integrations.length ? `<form id="pf" class="form">
 <label>Send to<select name="integration_id">${integrations.map((i) => `<option value="${i.id}">${esc(i.name)} (${i.kind})</option>`).join('')}</select></label>
 <label>As<select name="status"><option value="draft">Draft (review it there)</option><option value="publish">Published</option></select></label>
-<p class="wide"><button class="btn primary">Publish</button></p></form>` : '<p>No publishing targets yet. <a href="#publish">Connect WordPress, Ghost or a webhook</a>.</p>'}
+<p class="wide"><button class="btn primary">Publish</button></p></form>` : '<p>No publishing targets yet. <a href="#publish">Connect bl0ggers, WordPress, Ghost, DEV, Hashnode, Micro.blog or a webhook</a>.</p>'}
 <h3>History</h3>${publications.length ? `<ul>${publications.map((p) => `<li>${esc(p.integration || 'removed')} · ${esc(p.status)} · ${ago(p.at)} ${p.remote_url ? `<a href="${esc(p.remote_url)}" target="_blank" rel="noopener">open</a>` : ''} ${p.error ? `<span class="bad">${esc(p.error)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="mute">Not published yet.</p>'}
 <p><a class="btn" href="/api/v1/articles/${id}/export?format=md">Download .md</a> <a class="btn" href="/api/v1/articles/${id}/export?format=html">Download .html</a> <button class="btn" id="del">Delete article</button></p></div>`;
     const f = $('#pf');
@@ -386,18 +408,34 @@ async function brandView(id) {
 /* --------------------------------------------------------------- publish -- */
 async function publishView() {
   const { integrations } = await api('/integrations');
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('connected')) toast(qs.get('connected'));
+  if (qs.get('publish_error')) toast(qs.get('publish_error'), true);
+  if (qs.get('connected') || qs.get('publish_error')) history.replaceState(null, '', '/app#publish');
   view.innerHTML = `<h1>Publishing</h1>
 <div class="card">${integrations.length ? `<ul>${integrations.map((i) => `<li><b>${esc(i.name)}</b> <span class="mute">${esc(i.kind)} · ${esc(i.target)}</span> <button class="btn small" data-del="${i.id}">Remove</button></li>`).join('')}</ul>` : '<p class="mute">No publishing targets yet.</p>'}</div>
+<div class="card"><h3>bl0ggers</h3><p>Sign in at bl0ggers.com and pick a publication. No key to paste; publishing the same article again updates the same post.</p>
+<p><a class="btn primary" href="/integrations/bl0ggers/start">Connect bl0ggers</a> <a class="small" href="https://bl0ggers.com" target="_blank" rel="noopener">No blog yet? Start one free</a></p></div>
 <div class="grid3">
+<form class="card form" data-kind="devto"><h3 class="wide">DEV (dev.to)</h3><label class="wide">API key<input name="api_key" required></label>
+<p class="wide small mute">dev.to → Settings → Extensions → DEV Community API Keys.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
+<form class="card form" data-kind="hashnode"><h3 class="wide">Hashnode</h3><label class="wide">Blog<input name="site" placeholder="blog.example.com or you.hashnode.dev" required></label>
+<label class="wide">Personal access token<input name="token" required></label>
+<p class="wide small mute">hashnode.com → Settings → Developer.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
+<form class="card form" data-kind="micropub"><h3 class="wide">Micro.blog / Micropub</h3><label class="wide">Micropub endpoint<input name="url" value="https://micro.blog/micropub" required></label>
+<label class="wide">App token<input name="token" required></label>
+<p class="wide small mute">Micro.blog → Account → App tokens. Works with any IndieWeb site's Micropub endpoint.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
 <form class="card form" data-kind="wordpress"><h3 class="wide">WordPress</h3><label class="wide">Site<input name="site" placeholder="https://blog.example.com" required></label>
 <label class="wide">Username<input name="username" required></label><label class="wide">Application password<input name="app_password" required placeholder="xxxx xxxx xxxx xxxx"></label>
 <p class="wide small mute">WordPress: Users → Profile → Application Passwords.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
 <form class="card form" data-kind="ghost"><h3 class="wide">Ghost</h3><label class="wide">Site<input name="site" placeholder="https://example.ghost.io" required></label>
 <label class="wide">Admin API key<input name="admin_key" required placeholder="id:secret"></label>
 <p class="wide small mute">Ghost: Settings → Integrations → Add custom integration.</p><p class="wide"><button class="btn primary">Connect</button></p></form>
-<form class="card form" data-kind="webhook"><h3 class="wide">Webhook</h3><label class="wide">URL<input name="url" placeholder="https://hooks.example.com/articles" required></label>
+<form class="card form" data-kind="webhook"><h3 class="wide">Webhook</h3>
+<label class="wide">For<select name="preset"><option value="custom">Custom (any URL)</option><option value="zapier">Zapier (Catch Hook)</option><option value="make">Make (Custom webhook)</option><option value="n8n">n8n (Webhook node)</option><option value="pipedream">Pipedream (HTTP trigger)</option></select></label>
+<label class="wide">URL<input name="url" placeholder="https://hooks.example.com/articles" required></label>
 <label class="wide">Name<input name="name" placeholder="My CMS"></label>
-<p class="wide small mute">Signed JSON POST; see <a href="/docs#webhooks">docs</a>.</p><p class="wide"><button class="btn primary">Add</button></p></form></div>`;
+<p class="wide small mute">Signed JSON POST with the title, Markdown and HTML; route it from Zapier, Make, n8n or Pipedream to Medium, Blogger, Notion, Webflow and the rest. See <a href="/docs#webhooks">docs</a>.</p><p class="wide"><button class="btn primary">Add</button></p></form></div>`;
   view.onclick = async (e) => {
     const del = e.target.dataset?.del;
     if (!del) return;
